@@ -1,10 +1,11 @@
 // Varroa-Kalibrierung - Einstieg, Navigation und einfache Ansichten
 import { h, put, toast, confirmDialog, fmtDate, fmtDateTime, loadImage, ZoomView, svgEl, marker, download } from './ui.js';
-import { state, openStore, storeSettings, saveSettings, refreshModels, refreshMembers, latestModel, modelAt, memberName, loadSeed, retrain, STATUS_LABEL } from './core.js';
+import { state, openStore, storeSettings, saveSettings, refreshModels, refreshMembers, latestModel, modelAt, modelForImage, memberName, loadSeed, retrain, STATUS_LABEL } from './core.js';
 import { uploadView, editView } from './upload.js';
 import { reviewView } from './review.js';
 import { statsView } from './stats.js';
 import { countWithModel } from './model.js';
+import { exportZip, markExported, importFiles } from './sync.js';
 
 const main = () => document.getElementById('view');
 let cleanup = null;
@@ -47,7 +48,7 @@ function updateNav(hash) {
   nav.querySelectorAll('a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === hash || (a.getAttribute('href') === '#/' && hash === '#/')));
   const who = document.getElementById('who');
   const me = state.store && state.store.session();
-  who.textContent = me ? `${me.kuerzel}${me.role === 'admin' ? ' · Admin' : ''}${state.store.mode === 'local' ? ' · lokal' : ''}` : '';
+  who.textContent = me ? `${me.kuerzel}${me.role === 'admin' && state.store.mode !== 'local' ? ' · Admin' : ''}` : '';
 }
 
 // --- Einrichtung -------------------------------------------------------------
@@ -96,11 +97,11 @@ async function joinView(el) {
   put(el, 
     h('h1', {}, 'Varroa-Kalibrierung'),
     h('div', { class: 'card' },
-      h('p', {}, local ? 'Lokaler Modus: Du bist automatisch Admin.' : 'Zum Mitmachen brauchst du den Einladungscode. Es gibt kein Konto und keine E-Mail-Adresse, nur dein Kürzel.'),
+      h('p', {}, local ? 'Fotos und Prüfungen bleiben auf diesem Gerät. Mit anderen tauschst du sie über eine Datei aus (Mehr → Austausch). Es gibt kein Konto, nur dein Kürzel.' : 'Zum Mitmachen brauchst du den Einladungscode. Es gibt kein Konto und keine E-Mail-Adresse, nur dein Kürzel.'),
       local ? null : h('label', {}, 'Einladungscode', code),
       h('label', {}, 'Dein Kürzel (für andere sichtbar)', kz),
       btn),
-    h('p', { class: 'center' }, h('a', { href: '#/einrichten' }, 'Verbindung ändern')),
+    local && !storeSettings().url ? null : h('p', { class: 'center' }, h('a', { href: '#/einrichten' }, 'Verbindung ändern')),
   );
 }
 
@@ -113,8 +114,10 @@ async function homeView(el) {
   const firstNew = open[0];
   const conf = imgs.filter(i => i.status === 'bestaetigt');
   const lm = latestModel();
+  const hints = await homeHints(imgs);
   put(el, 
     h('h1', {}, 'Übersicht'),
+    hints,
     h('div', { class: 'kpis' },
       kpi(open.length, 'zu prüfen'),
       kpi(conf.length, 'geprüft'),
@@ -128,7 +131,7 @@ async function homeView(el) {
     ),
     h('div', { class: 'card' },
       h('h2', {}, 'Zählmodell'),
-      lm ? h('p', {}, `Aktuell: Version ${lm.id} vom ${fmtDateTime(lm.created_at)} - gelernt aus ${lm.n_images ?? '?'} ${lm.n_images === 1 ? 'Bild' : 'Bildern'} (${lm.n_pos ?? '?'} Milben).`) : h('p', {}, 'Noch kein Modell.'),
+      lm ? h('p', {}, `Aktuell: Version ${lm.nr} vom ${fmtDateTime(lm.created_at)} - gelernt aus ${lm.n_images ?? '?'} ${lm.n_images === 1 ? 'Bild' : 'Bildern'} (${lm.n_pos ?? '?'} Milben).`) : h('p', {}, 'Noch kein Modell.'),
       lm && lm.note ? h('p', { class: 'muted' }, lm.note) : null,
       h('p', { class: 'muted' }, 'Jedes geprüfte Bild wird zuerst mit dem Modell geschätzt, das beim Hochladen aktuell war (Test), und danach zum Lernen verwendet (Training). Jede Prüfung erzeugt eine neue Version.')),
   );
@@ -168,7 +171,7 @@ async function detailView(el, id) {
   const rec = await state.store.getImage(id);
   const me = state.store.session(); const admin = me.role === 'admin';
   await Promise.all([refreshModels(), refreshMembers()]);
-  const lm = modelAt(rec.created_at);
+  const lm = modelForImage(rec);
   const appCount = lm ? countWithModel(lm.model, rec) : null;
   const viewer = h('div', { class: 'viewer' });
   const sizeEl = h('span', {}, '…'), cropEl = h('span', {}, '…');
@@ -192,7 +195,7 @@ async function detailView(el, id) {
         ['Prüfausschnitt', `7 × 7 mm = ${Math.round(7 * rec.px_per_mm)} × ${Math.round(7 * rec.px_per_mm)} px · eine Milbe ≈ ${Math.round(1.6 * rec.px_per_mm)} px breit`],
         ['Maßstab', `${(+rec.px_per_mm).toFixed(2)} px/mm${rec.scale_source ? ` (${rec.scale_source})` : ''}`],
         ['Kandidaten', rec.n_candidates ?? '–'],
-        ['Schätzung der App', appCount === null ? '–' : `${appCount} Milben (Modell v${lm.id}, beim Hochladen aktuell)`],
+        ['Schätzung der App', appCount === null ? '–' : `${appCount} Milben (Modell v${lm.nr}, beim Hochladen aktuell)`],
         ['Prüfung', rec.status !== 'bestaetigt' ? 'noch nicht geprüft' : `${rec.n_mites} sichere Milben${rec.annotations && rec.annotations.complete ? ` (vollständig gezählt${days ? `, ${(rec.n_mites / days).toFixed(1)} pro Tag` : ''})` : ''}`],
         ['Geprüft von', memberName(rec.reviewed_by)],
       ])),
@@ -251,15 +254,17 @@ function table(rows) {
 // --- Einstellungen --------------------------------------------------------------
 async function settingsView(el) {
   const me = state.store.session(); const admin = me.role === 'admin';
+  const storageEl = h('span', {}, '…');
   await refreshMembers();
   put(el, 
     h('h1', {}, 'Einstellungen'),
     h('div', { class: 'card' },
-      table([['Kürzel', me.kuerzel], ['Rolle', admin ? 'Admin' : 'Mitglied'], ['Speicher', state.store.mode === 'local' ? 'nur dieses Gerät' : 'Supabase (gemeinsam)']]),
+      table([['Kürzel', me.kuerzel], ...(state.store.mode === 'local' ? [] : [['Rolle', admin ? 'Admin' : 'Mitglied']]), ['Speicher', state.store.mode === 'local' ? 'dieses Gerät, Austausch per Datei' : 'Supabase (gemeinsam)'], ['Belegt', storageEl]]),
       h('div', { class: 'row gap wrap' },
         h('a', { class: 'btn', href: '#/beitreten' }, 'Kürzel ändern'),
-        h('button', { class: 'btn ghost', onclick: async () => { if (await confirmDialog('Auf diesem Gerät abmelden?')) { await state.store.leave(); location.hash = '#/beitreten'; } } }, 'Abmelden'),
-        h('a', { class: 'btn ghost', href: '#/einrichten' }, 'Verbindung ändern'))),
+        state.store.mode === 'local' ? null : h('button', { class: 'btn ghost', onclick: async () => { if (await confirmDialog('Auf diesem Gerät abmelden?')) { await state.store.leave(); location.hash = '#/beitreten'; } } }, 'Abmelden'),
+        state.store.mode === 'local' && !storeSettings().url ? null : h('a', { class: 'btn ghost', href: '#/einrichten' }, 'Verbindung ändern'))),
+    state.store.mode === 'local' ? await exchangeCard() : null,
     state.store.mode === 'supabase' ? h('div', { class: 'card' },
       h('h2', {}, 'Andere einladen'),
       h('p', {}, 'Schicke den Link zur App und den Einladungscode. Mitglieder tragen nur ein Kürzel ein.'),
@@ -267,26 +272,123 @@ async function settingsView(el) {
       h('h3', {}, 'Mitglieder'),
       h('ul', {}, state.members.map(m => h('li', {}, `${m.kuerzel}${m.role === 'admin' ? ' (Admin)' : ''}`)))) : null,
     h('div', { class: 'card' },
-      h('h2', {}, 'Daten'),
-      h('p', { class: 'muted' }, 'Der Export enthält alle Angaben, Kandidaten und Prüfergebnisse (ohne Fotos). Damit lässt sich später ein größeres Erkennungsmodell trainieren.'),
+      h('h2', {}, 'Zählmodell'),
       h('div', { class: 'row gap wrap' },
-        h('button', { class: 'btn', onclick: exportData }, 'Export (JSON)'),
         admin ? h('button', { class: 'btn', onclick: async () => {
-          try { const m = await retrain('manuell neu berechnet'); toast(`Modell v${m.id} berechnet`, 'ok'); } catch (e) { toast(e.message, 'error', 6000); }
+          try { const m = await retrain('manuell neu berechnet'); toast(`Modell v${m.nr} berechnet`, 'ok'); } catch (e) { toast(e.message, 'error', 6000); }
         } }, 'Modell jetzt neu berechnen') : null)),
     h('p', { class: 'muted small center' }, 'Varroa-Kalibrierung · Kandidatensuche G1'),
   );
+  storageInfo().then(t => { storageEl.textContent = t; });
 }
 
-async function exportData() {
-  const [images, models] = await Promise.all([state.store.listImagesFull(), state.store.listModels()]);
-  const out = { exported_at: new Date().toISOString(), members: state.members.map(m => ({ id: m.id, kuerzel: m.kuerzel })), models, images };
-  download(`varroa-kalibrierung-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(out));
+async function storageInfo() {
+  try {
+    const e = await navigator.storage.estimate();
+    const p = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+    return `${mb(e.usage || 0)}${p ? ' (dauerhaft gespeichert)' : ''}`;
+  } catch { return '–'; }
+}
+
+// --- Austausch über Dateien ----------------------------------------------------------
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+async function pendingChanges(imgs) {
+  const since = await state.store.getMeta('lastExport');
+  const all = imgs || await state.store.listImages(), me = state.store.session().id;
+  // nur eigene Arbeit zählt; unverändert importierte Bilder der anderen müssen nicht zurück
+  const mine = all.filter(i => i.created_by === me || i.reviewed_by === me || i.confirmed_by === me);
+  return { since, n: since ? mine.filter(i => i.updated_at > since).length : mine.length };
+}
+
+async function homeHints(imgs) {
+  if (state.store.mode !== 'local') return null;
+  const out = [];
+  if (isIOS() && !isStandalone()) {
+    out.push(h('div', { class: 'card hint' }, h('b', {}, 'Wichtig auf dem iPhone: '),
+      'Installiere die App über Teilen → „Zum Home-Bildschirm“ und öffne sie von dort. Sonst löscht Safari Fotos und Prüfungen, wenn die Seite 7 Tage nicht benutzt wird.'));
+  }
+  const { since, n } = await pendingChanges(imgs);
+  if (n > 0) {
+    out.push(h('div', { class: 'card hint' },
+      `${n} ${n === 1 ? 'Bild ist' : 'Bilder sind'} ${since ? `seit dem letzten Export (${fmtDateTime(since)})` : 'noch nie'} exportiert worden. `,
+      h('a', { href: '#/einstellungen' }, 'Zum Austausch')));
+  }
+  return out;
+}
+
+async function exchangeCard() {
+  const [{ since, n }, lastImport] = await Promise.all([pendingChanges(), state.store.getMeta('lastImport')]);
+  const status = h('div', { class: 'progress muted small' });
+  const report = h('div');
+  const input = h('input', { type: 'file', multiple: true, accept: '.zip,application/zip', style: { display: 'none' } });
+  const busy = on => card.querySelectorAll('button').forEach(b => { b.disabled = on; });
+
+  const doExport = async (onlyChanges) => {
+    busy(true);
+    try {
+      const res = await exportZip(state.store, { onlyChanges, onProgress: p => { status.textContent = `Datei wird erstellt … ${Math.round(p * 100)} %`; } });
+      if (onlyChanges && !res.counts.images && !res.counts.models) { toast('Keine Änderungen seit dem letzten Export', 'ok'); status.textContent = ''; return; }
+      const file = new File([res.blob], res.name, { type: 'application/zip' });
+      let shared = false;
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: res.name }); shared = true; }
+        catch (e) { if (e.name === 'AbortError') { status.textContent = 'Teilen abgebrochen.'; return; } }
+      }
+      if (!shared) download(res.name, res.blob, 'application/zip');
+      await markExported(state.store, res.at);
+      status.textContent = `${res.name}: ${res.counts.images} ${res.counts.images === 1 ? 'Bild' : 'Bilder'}, ${res.counts.models} Modellversionen, ${mb(res.blob.size)}. ${shared ? 'Geteilt.' : 'Heruntergeladen - jetzt in den gemeinsamen pCloud-Ordner legen.'}`;
+    } catch (e) { console.error(e); toast('Export fehlgeschlagen: ' + e.message, 'error', 8000); status.textContent = ''; }
+    finally { busy(false); }
+  };
+
+  input.onchange = async () => {
+    const files = [...input.files]; input.value = '';
+    if (!files.length) return;
+    busy(true); report.innerHTML = '';
+    try {
+      const rep = await importFiles(state.store, files, t => { status.textContent = t; });
+      await Promise.all([refreshModels(), refreshMembers()]);
+      let retrained = null;
+      if (rep.reviewedChanged > 0) {
+        status.textContent = 'Modell wird mit allen geprüften Bildern neu berechnet …';
+        try { retrained = await retrain('nach Import neu berechnet'); } catch (e) { console.error(e); }
+      }
+      status.textContent = '';
+      put(report, h('div', { class: 'card ok' },
+        h('h3', {}, `Import: ${rep.files} ${rep.files === 1 ? 'Datei' : 'Dateien'}${rep.from.length ? ` von ${[...new Set(rep.from)].join(', ')}` : ''}`),
+        h('table', { class: 'report' }, [
+          ['neue Bilder', rep.added], ['aktualisiert (dort neuer)', rep.updated], ['hier neuer, behalten', rep.kept], ['schon gleich', rep.same],
+          ['gelöscht (dort gelöscht)', rep.removed], ['neue Modellversionen', rep.models], ['neue Personen', rep.members],
+        ].filter(([, v]) => v).map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, h('b', {}, v))))),
+        rep.missing ? h('p', { class: 'warn' }, `${rep.missing} ${rep.missing === 1 ? 'Bild fehlt' : 'Bilder fehlen'} das Foto in der Datei. Bitte die andere Person um einen vollständigen Export („Alles exportieren“).`) : null,
+        rep.errors.length ? h('p', { class: 'warn' }, rep.errors.join(' · ')) : null,
+        retrained ? h('p', { class: 'muted' }, `Neues Modell v${retrained.nr}, gelernt aus ${retrained.n_images} ${retrained.n_images === 1 ? 'Bild' : 'Bildern'}.`) : null,
+        !rep.added && !rep.updated && !rep.removed && !rep.models && !rep.members && !rep.errors.length ? h('p', { class: 'muted' }, 'Nichts Neues: dieses Gerät war schon auf dem Stand der Datei.') : null));
+    } catch (e) { console.error(e); toast('Import fehlgeschlagen: ' + e.message, 'error', 8000); status.textContent = ''; }
+    finally { busy(false); }
+  };
+
+  const card = h('div', { class: 'card' },
+    h('h2', {}, 'Austausch mit anderen'),
+    h('p', { class: 'muted' }, 'Fotos und Prüfungen liegen nur auf diesem Gerät. Zum Austausch legst du eine Export-Datei in euren gemeinsamen pCloud-Ordner; die andere Person importiert sie. Der Import führt zusammen: Neues kommt dazu, bei einem Bild gilt die zuletzt geänderte Fassung, nichts wird pauschal überschrieben.'),
+    h('p', { class: 'small' }, since ? `Letzter Export: ${fmtDateTime(since)} · seither geändert: ${n} ${n === 1 ? 'Bild' : 'Bilder'}` : 'Noch nie exportiert.',
+      lastImport ? ` · Letzter Import: ${fmtDateTime(lastImport.at)}${lastImport.from && lastImport.from.length ? ` (von ${[...new Set(lastImport.from)].join(', ')})` : ''}` : ''),
+    h('div', { class: 'row gap wrap' },
+      since ? h('button', { class: 'btn primary', onclick: () => doExport(true) }, 'Änderungen exportieren') : null,
+      h('button', { class: since ? 'btn' : 'btn primary', onclick: () => doExport(false) }, 'Alles exportieren'),
+      h('button', { class: 'btn', onclick: () => input.click() }, 'Importieren …')),
+    h('p', { class: 'muted small' }, 'Beim Import kannst du mehrere Dateien auf einmal wählen. Dateien, die schon importiert wurden, schaden nicht. „Änderungen exportieren“ enthält nur Bilder, die seit deinem letzten Export neu sind oder geändert wurden; im Zweifel „Alles exportieren“.'),
+    input, status, report);
+  return card;
 }
 
 // --- Start der App ----------------------------------------------------------------
 async function start() {
   try {
+    // Browser bitten, die Daten nicht automatisch zu löschen (wirkt vor allem in Chrome und in installierten Apps)
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     await openStore();
     if (state.store && state.store.session()) await Promise.all([refreshModels(), refreshMembers()]);
   } catch (e) {

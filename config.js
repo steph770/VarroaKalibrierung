@@ -1,9 +1,9 @@
-// Verbindung zur gemeinsamen Supabase-Datenbank.
-// Hier eintragen, dann müssen Mitwirkende nur noch Einladungscode und Kürzel eingeben.
-// Beides steht im Supabase-Projekt unter "Project Settings → API".
-// Der "anon public"-Schlüssel darf öffentlich sein; geschützt sind die Daten über den Einladungscode.
+// Einstellungen der App.
+// Daten liegen lokal im Browser jedes Geräts; der Austausch läuft über Export-/Import-Dateien
+// (z. B. in einem freigegebenen pCloud-Ordner). Eine gemeinsame Supabase-Datenbank ist
+// weiterhin möglich: dann hier Adresse und öffentlichen Schlüssel eintragen.
 export const CONFIG = {
-  supabaseUrl: 'https://grrcwjkpdodibqinzphw.supabase.co',
-  supabaseAnonKey: 'sb_publishable_o9W3veBEmz5Dg6JXgy5RSA_WO7Hg8C9',
+  supabaseUrl: '',
+  supabaseAnonKey: '',
   minPxPerMm: 15,        // Mindestauflösung für neue Runs (Pixel pro mm auf der Windel)
 };

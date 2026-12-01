@@ -214,3 +214,11 @@ dl.gloss dd { margin: 2px 0 0; color: var(--ink-2); font-size: 0.9rem; }
 .ref-line { stroke: #4ea1ff; stroke-width: 4; vector-effect: non-scaling-stroke; }
 .handle.ref { fill: rgba(78, 161, 255, 0.85); stroke: #0b3d91; }
 .ref-label { fill: #fff; stroke: #0b3d91; stroke-width: 3; paint-order: stroke; font-weight: 700; vector-effect: non-scaling-stroke; }
+
+/* automatische Maßband-Erkennung */
+.ruler-zone { fill: rgba(220, 38, 38, 0.16); stroke: #dc2626; stroke-width: 2; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke; }
+.ruler-tick { stroke: #16e05a; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ruler-bar { stroke: #16e05a; stroke-width: 4; vector-effect: non-scaling-stroke; }
+.ruler-label { fill: #fff; stroke: #0b5d2a; stroke-width: 3; paint-order: stroke; font-weight: 700; vector-effect: non-scaling-stroke; }
+p.warn { color: var(--warn); }
+.report td { padding: 2px 8px 2px 0; }

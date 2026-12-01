@@ -13,7 +13,8 @@ export function storeSettings() {
   // Adresse bereinigen: ohne /rest/v1/ am Ende und ohne Schrägstrich
   const url = (CONFIG.supabaseUrl || saved.url || '').trim().replace(/\/(rest|auth|storage)\/v1\/?$/, '').replace(/\/+$/, '');
   const key = CONFIG.supabaseAnonKey || saved.key || '';
-  const mode = saved.mode || (url && key ? 'supabase' : null);
+  // Ohne hinterlegte Datenbank läuft die App immer lokal (Austausch über Dateien)
+  const mode = saved.mode === 'supabase' && url && key ? 'supabase' : 'local';
   return { mode, url, key, fromConfig: !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) };
 }
 
@@ -36,14 +37,17 @@ export async function loadSeed() {
   return state.seed;
 }
 
+const numbered = ms => ms.map((m, i) => ({ ...m, nr: i + 1 }));
+
 export async function refreshModels() {
-  state.models = await state.store.listModels();
+  state.models = numbered(await state.store.listModels());
   if (!state.models.length && state.store.session()) {
     try {
       const m = await (await fetch('seed/model_v1.json')).json();
       const { note, ...model } = m;
-      await state.store.createModel({ gen: model.gen, model, n_images: 0, n_pos: model.nPos, n_neg: model.nNeg, train_ids: [], note });
-      state.models = await state.store.listModels();
+      // feste uid, damit das Startmodell beim Zusammenführen nicht doppelt auftaucht
+      await state.store.createModel({ uid: 'start-model_v1', gen: model.gen, model, n_images: 0, n_pos: model.nPos, n_neg: model.nNeg, train_ids: [], note });
+      state.models = numbered(await state.store.listModels());
     } catch (e) { console.warn('Startmodell nicht geladen', e); }
   }
   return state.models;
@@ -68,7 +72,7 @@ export async function retrain(note = 'automatisch nach Prüfung') {
   const model = train(samples);
   const row = await state.store.createModel({ gen: GEN_VERSION, model, n_images: imgs.length, n_pos: model.nPos, n_neg: model.nNeg, train_ids: imgs.map(i => i.id), note });
   await refreshModels();
-  return row;
+  return state.models.find(m => m.uid === row.uid) || row;
 }
 
 export function seedFor(fileName, exif, w, h) {
@@ -81,6 +85,15 @@ export function seedFor(fileName, exif, w, h) {
 }
 
 export const STATUS_LABEL = { neu: 'offen', geprueft: 'offen', bestaetigt: 'geprüft' };
+
+// Modell, mit dem ein Bild geschätzt wurde (Test vor dem Training)
+export function modelForImage(rec) {
+  const a = rec.annotations || {};
+  const byUid = u => u && state.models.find(m => m.uid === u);
+  return byUid(a.est_model_uid) || byUid(rec.est_model_uid)
+    || (a.est_model && state.models.find(m => m.id === a.est_model))
+    || modelAt(rec.created_at);
+}
 
 // Modell, das beim Hochladen eines Bildes aktuell war (damit wurde das Bild geschätzt)
 export function modelAt(date) {

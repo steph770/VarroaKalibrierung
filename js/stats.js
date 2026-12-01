@@ -1,7 +1,7 @@
 // Statistik: Wie gut lag die Schätzung bei jedem Run?
 // Jeder Run wird mit dem Modell ausgewertet, das beim Hochladen aktuell war (erst testen, dann lernen).
 import { h, put, pct, fmtDate } from './ui.js';
-import { state, refreshModels, refreshMembers, memberName, modelAt } from './core.js';
+import { state, refreshModels, refreshMembers, memberName, modelAt, modelForImage } from './core.js';
 import { evaluateImage, summarize, CAUSES } from './model.js';
 import { GEN_VERSION } from './detect.js';
 
@@ -22,7 +22,7 @@ export async function statsView(el) {
     .filter(i => i.candidates && i.candidates.gen === GEN_VERSION && i.annotations)
     .sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
     .map((img, k) => {
-      const m = (img.annotations.est_model && models.find(x => x.id === img.annotations.est_model)) || modelAt(img.created_at);
+      const m = modelForImage(img);
       return { n: k + 1, img, m, r: m ? evaluateImage(m.model, img) : null };
     }).filter(x => x.r);
 
@@ -127,7 +127,7 @@ function trendCard(runs) {
     let i = Math.round((px - L) / ((W - L - R) / Math.max(1, rows.length - 1))); i = Math.max(0, Math.min(rows.length - 1, i));
     cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
     const row = rows[i]; tip.innerHTML = '';
-    put(tip, h('b', {}, `Run ${row.x.n} · Modell v${row.x.m.id}`),
+    put(tip, h('b', {}, `Run ${row.x.n} · Modell v${row.x.m.nr}`),
       ...SERIES.map(sr => h('div', {}, h('span', { class: 'sw', style: { background: sr.css } }), `${sr.label}: `, h('b', {}, fmt(sr, row.s[sr.key])))),
       h('div', { class: 'muted' }, `Durchschnitt der letzten ${Math.min(WINDOW, i + 1)} Runs`));
     tip.style.display = 'block';
@@ -151,7 +151,7 @@ function perRunCard(runs) {
       [...runs].reverse().map(({ n, img, m, r }) => h('tr', {},
         h('td', {}, n),
         h('td', {}, h('a', { href: `#/bild/${img.id}` }, img.file_name || fmtDate(img.taken_at))),
-        h('td', {}, `v${m.id}`), h('td', {}, r.pred), h('td', {}, r.sureMites),
+        h('td', {}, `v${m.nr}`), h('td', {}, r.pred), h('td', {}, r.sureMites),
         h('td', {}, `${r.tp}/${r.sureMites}`), h('td', {}, r.fp), h('td', {}, r.unjudged),
         h('td', {}, r.complete && r.truth ? `${r.pred - r.truth > 0 ? '+' : ''}${Math.round((r.pred - r.truth) / r.truth * 100)} %` : '–'))))));
 }

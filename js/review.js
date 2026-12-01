@@ -3,7 +3,7 @@
 // Nicht-Milben. Abgefragt werden alle Flecken über der Abfragegrenze (nach Konfidenz sortiert)
 // plus eine Zufalls-Stichprobe darunter. Danach lernt das Modell neu.
 import { h, put, toast, sheet, confirmDialog, loadImage, tileCanvas, ZoomView, svgEl, marker, fmtDateTime } from './ui.js';
-import { state, refreshModels, refreshMembers, latestModel, modelAt, retrain } from './core.js';
+import { state, refreshModels, refreshMembers, latestModel, modelAt, modelForImage, retrain } from './core.js';
 import { predict, samplesForImage, countWithModel, CAUSES, MATCH_MM } from './model.js';
 import { FEATURES, GEN_VERSION } from './detect.js';
 
@@ -48,7 +48,7 @@ export async function reviewView(el, id) {
   el.innerHTML = '';
 
   const ppm = +rec.px_per_mm, sc = (rec.candidates && rec.candidates.scale) || 1, rMatch = MATCH_MM * ppm;
-  const estModel = ann.est_model ? state.models.find(m => m.id === ann.est_model) || modelAt(rec.created_at) : modelAt(rec.created_at);
+  const estModel = modelForImage(rec);
   const ranker = latestModel();
   const band = await queryBand(ranker);
   const dmaxIdx = FEATURES.indexOf('dmax');
@@ -93,7 +93,7 @@ export async function reviewView(el, id) {
 
   const head = h('div'), body = h('div');
   put(el, h('div', { class: 'row between' }, h('a', { href: `#/bild/${id}`, class: 'back' }, '‹ Bild'),
-    estModel ? h('span', { class: 'chip' }, `Schätzung v${estModel.id}: ${estCount ?? '–'} Milben`) : null), head, body);
+    estModel ? h('span', { class: 'chip' }, `Schätzung v${estModel.nr}: ${estCount ?? '–'} Milben`) : null), head, body);
   put(head, h('h1', {}, `${done ? 'Prüfung ändern' : 'Prüfen'}: ${rec.file_name || 'Windelfoto'}`));
 
   const nM = () => points.filter(p => p.l === 'm' && !p.p).length;
@@ -102,7 +102,8 @@ export async function reviewView(el, id) {
   async function save(final = null) {
     const annotations = {
       points, order, page, complete, suggestions: ann.suggestions || legacySugg,
-      est_model: estModel ? estModel.id : null, est_count: estCount, band: band.limit, ranker: ranker ? ranker.id : null,
+      est_model: estModel ? estModel.id : null, est_model_uid: estModel ? estModel.uid : null, est_count: estCount, band: band.limit,
+      ranker: ranker ? ranker.id : null, ranker_uid: ranker ? ranker.uid : null,
       at: new Date().toISOString(), by: me.id,
       lock: final ? null : { by: me.id, kuerzel: me.kuerzel, at: new Date().toISOString() },
       history: [...(ann.history || []), ...(final ? [{ by: me.id, at: new Date().toISOString(), action: final.action }] : [])],
@@ -270,7 +271,7 @@ export async function reviewView(el, id) {
         toast('Gespeichert', 'ok');
         state.band = null;
         setTimeout(async () => {
-          try { const m = await retrain(); toast(`Neues Modell v${m.id}, gelernt aus ${m.n_images} ${m.n_images === 1 ? 'Bild' : 'Bildern'}`, 'ok', 5000); }
+          try { const m = await retrain(); toast(`Neues Modell v${m.nr}, gelernt aus ${m.n_images} ${m.n_images === 1 ? 'Bild' : 'Bildern'}`, 'ok', 5000); }
           catch (e) { toast('Noch kein neues Modell: ' + e.message, 'warn', 6000); }
         }, 50);
         const next = (await state.store.listImages()).filter(i => i.id !== id && i.status !== 'bestaetigt').sort((a, b) => (a.created_at < b.created_at ? -1 : 1))[0];
@@ -290,7 +291,7 @@ export async function reviewView(el, id) {
         h('div', { class: 'kpis' },
           h('div', { class: 'kpi' }, h('div', { class: 'kpi-v' }, nM()), h('div', { class: 'kpi-l' }, 'sichere Milben')),
           h('div', { class: 'kpi' }, h('div', { class: 'kpi-v' }, nK()), h('div', { class: 'kpi-l' }, 'sichere Ausschlüsse')),
-          h('div', { class: 'kpi' }, h('div', { class: 'kpi-v' }, estCount ?? '–'), h('div', { class: 'kpi-l' }, `Schätzung${estModel ? ` v${estModel.id}` : ''}`))),
+          h('div', { class: 'kpi' }, h('div', { class: 'kpi-v' }, estCount ?? '–'), h('div', { class: 'kpi-l' }, `Schätzung${estModel ? ` v${estModel.nr}` : ''}`))),
         h('label', { class: 'check' }, cb, ' Ich habe alle Milben auf der Windel markiert (vollständige Zählung)'),
         h('p', { class: 'muted small' }, `Nur vollständig gezählte Windeln fließen in den Zählfehler der Statistik ein.${complete && days ? ` Natürlicher Milbenfall: ${(nM() / days).toFixed(1)} pro Tag.` : ''}`)),
       pending ? h('div', { class: 'card hint' },

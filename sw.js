@@ -1,9 +1,10 @@
 // Service Worker: App-Dateien offline verfügbar halten (Daten kommen immer frisch)
-const CACHE = 'varroa-kalib-v8';
+const CACHE = 'varroa-kalib-v9';
 const SHELL = [
   './', 'index.html', 'config.js', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/core.js', 'js/ui.js', 'js/detect.js', 'js/model.js', 'js/exif.js', 'js/worker.js',
   'js/upload.js', 'js/review.js', 'js/stats.js', 'js/store-local.js', 'js/store-supabase.js',
+  'js/ruler.js', 'js/zip.js', 'js/sync.js',
   'seed/seed.json', 'seed/model_v1.json', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

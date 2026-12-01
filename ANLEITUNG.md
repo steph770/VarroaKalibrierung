@@ -1,46 +1,40 @@
 # Varroa-Kalibrierung - Einrichtung und Bedienung
 
-Die App sammelt geprüfte Windelfotos und misst, ob die automatische Milbenzählung mit mehr Daten besser wird. Sie läuft als PWA (Web-App, die man wie eine App auf dem Handy installieren kann) auf GitHub Pages. Die Daten liegen in einer gemeinsamen Supabase-Datenbank.
+Die App sammelt geprüfte Windelfotos und misst, ob die automatische Milbenzählung mit mehr Daten besser wird. Sie läuft als PWA (Web-App, die man wie eine App auf dem Handy installieren kann) auf GitHub Pages:
+https://steph770.github.io/VarroaKalibrierung/
 
-Ausprobieren geht auch ohne Server: Beim ersten Öffnen „Nur auf diesem Gerät“ wählen.
+**Wo liegen die Daten?** Nur im Browser des jeweiligen Geräts (IndexedDB, eine kleine Datenbank im Browser). Es gibt keinen Server und kein Konto. Mitwirkende tauschen ihre Fotos und Prüfungen über Export-Dateien aus, z. B. in einem freigegebenen pCloud-Ordner. Beim Import werden die Daten **zusammengeführt**, nicht überschrieben.
 
 ---
 
-## 1. Supabase-Projekt anlegen (ca. 10 Minuten, einmalig)
+## 1. Installieren (jede Person, einmalig)
 
-1. Auf https://supabase.com ein kostenloses Konto anlegen und **New project** wählen.
-   - Region: **Central EU (Frankfurt)**, damit die Daten in der EU liegen.
-   - Das Datenbank-Passwort brauchst du für die App nicht, aber gut aufheben.
-2. **Anonyme Anmeldung einschalten:** Authentication → Sign In / Providers → „Allow anonymous sign-ins“ aktivieren und speichern.
-   (Mitwirkende brauchen damit kein Konto und keine E-Mail-Adresse. Zugang gibt es nur mit dem Einladungscode.)
-3. **Datenbank einrichten:** SQL Editor → New query → den Inhalt von `supabase/setup.sql` einfügen.
-   - In den Zeilen mit `HIER-EINLADUNGSCODE` und `HIER-ADMINCODE` zwei eigene Codes eintragen (z. B. `windel-2026` und einen langen, geheimen Admin-Code).
-   - **Run** drücken. Es sollte „Success“ erscheinen.
-4. **Verbindungsdaten kopieren:** Project Settings → API (bzw. „Data API“ / „API Keys“):
-   - Project URL (z. B. `https://abcdefgh.supabase.co`)
-   - `anon` `public` Key
+1. Den Link oben am Handy öffnen.
+2. **iPhone (Safari):** Teilen → „Zum Home-Bildschirm“. Die App danach **immer über das Symbol auf dem Home-Bildschirm** öffnen. Wichtig: Im normalen Safari-Tab löscht Apple die gespeicherten Daten, wenn die Seite 7 Tage nicht benutzt wurde. Die installierte App ist davon ausgenommen.
+3. **Android (Chrome):** Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.
+4. Beim ersten Start ein **Kürzel** eintragen (z. B. ST, WO). Es erscheint bei den eigenen Prüfungen, nach dem Austausch auch bei den anderen.
 
-Codes später ändern: im SQL Editor
-`update public.app_config set invite_code = 'neu', admin_code = 'neu-geheim';`
+## 2. Austausch über pCloud
 
-## 2. App auf GitHub Pages veröffentlichen
+Einmalig: Stephan legt in pCloud einen Ordner an (z. B. „Varroa-Austausch“) und teilt ihn mit Wolfgang (Ordner → Teilen → „Zum Ordner einladen“, Bearbeitungsrecht). Wolfgang braucht dafür ein kostenloses pCloud-Konto.
 
-1. In `config.js` die Project URL und den anon Key eintragen. Der anon Key darf öffentlich sein, die Daten schützt der Einladungscode.
-2. Auf GitHub ein neues Repository anlegen (z. B. `varroa-kalibrierung`, öffentlich).
-3. „uploading an existing file“ → den **Inhalt** dieses Ordners hineinziehen (index.html muss ganz oben liegen, die Unterordner `js`, `css`, `icons`, `seed`, `supabase` mit hochladen) → Commit.
-4. Settings → Pages → Source: „Deploy from a branch“, Branch `main`, Ordner `/ (root)` → Save.
-5. Nach 1-2 Minuten läuft die App unter `https://<dein-github-name>.github.io/varroa-kalibrierung/`.
-6. Am Handy öffnen und über das Browser-Menü „Zum Startbildschirm hinzufügen“ bzw. „App installieren“ wählen.
+**Exportieren** (Mehr → Austausch mit anderen):
+- **Änderungen exportieren:** nur Bilder, die seit dem eigenen letzten Export neu sind oder geändert wurden (mit Fotos). Für den Alltag.
+- **Alles exportieren:** alle Bilder, Prüfungen und Modellversionen. Für den Anfang und im Zweifel.
+- Am iPhone öffnet sich das Teilen-Menü: „In Dateien sichern“ → pCloud → Austausch-Ordner. Am Android-Handy landet die Datei unter „Downloads“; von dort in der pCloud-App in den Ordner hochladen.
+- Dateiname: `varroa_<Kürzel>_<Datum>_<Uhrzeit>.zip`. Die Fotos sind enthalten, daher ca. 3-4 MB pro Bild.
 
-## 3. Erster Start
+**Importieren:** Die Dateien der anderen Person aus dem pCloud-Ordner wählen (mehrere auf einmal gehen). Danach zeigt die App einen Bericht:
+- **neue Bilder** kommen dazu
+- bei einem Bild, das es auf beiden Geräten gibt, gilt die **zuletzt geänderte Fassung**
+- **gelöschte** Bilder werden auch auf dem anderen Gerät gelöscht
+- Modellversionen und Kürzel werden ergänzt
+- eine Datei zweimal zu importieren schadet nicht
+- wurden geprüfte Bilder übernommen, rechnet die App das Zählmodell mit allen geprüften Bildern neu
 
-1. App öffnen, mit dem **Admin-Code** und deinem Kürzel beitreten. Damit bist du Admin.
-2. Die **Startregel v0** wird automatisch angelegt (kein Training, nur „dunkel, oval, milbengroß“).
-3. **Die ersten Runs: die vier Schrauben-Fotos** IMG_5215, IMG_5221, IMG_5223, IMG_5225 (jeweils die Fotos **ohne** „_mit_Zählung“), **eines nach dem anderen**: hochladen, prüfen, abschließen, dann das nächste. Die Schrauben-Punkte sind als Milbe vorbelegt; stimmt ein Vorschlag nicht, antippen.
-4. Danach IMG_5096 bis IMG_5101 und neue Fotos, ebenfalls nacheinander.
-5. Andere einladen: Link zur App und den Einladungscode schicken.
+Am einfachsten: nicht gleichzeitig dasselbe Bild prüfen. Wer ein Foto hochlädt, prüft es auch, und exportiert danach.
 
-## 4. So läuft ein Run
+## 3. So läuft ein Run
 
 1. **Hochladen:** Die App schätzt sofort mit dem aktuellen Modell, wie viele Milben auf der Windel liegen.
 2. **Ausschnitte prüfen:** Die App zeigt große Ausschnitte (7 × 7 mm) mit einem Kreis in Milbengröße, sortiert nach ihrer **Konfidenz** (wie sicher sie ist, dass dort eine Milbe liegt). Unter jedem Ausschnitt: **✓ Milbe**, **✗ Keine** oder **Offen** (wenn du unsicher bist). Liegt die Milbe nicht genau im Kreis, tipp im Bild auf die Milbe, dann wandert der Kreis dorthin. Über **▾** kannst du optional angeben, was es sonst ist (Pollen, Wachs, Propolis, Bienenteil, Sonstiges).
@@ -51,21 +45,27 @@ Codes später ändern: im SQL Editor
 
 Danach lernt das Modell aus dem Run und schätzt das nächste Foto mit der neuen Version. Jedes Bild ist also **zuerst Test, dann Training**. Die Statistik vergleicht jede Schätzung mit dem, was beim Prüfen sicher markiert wurde.
 
-## 5. Gute Fotos (ab jetzt: Teilaufnahmen)
+## 4. Gute Fotos und Maßstab
 
-- Kamera auf **4:3**, höchste Auflösung, JPEG, kein Digitalzoom
-- ein **Maßband** flach auf die Windel legen, sodass es an einer Fotokante sichtbar ist
+- Kamera auf **4:3**, höchste Auflösung, JPEG, kein Digitalzoom (beim iPhone im 16:9-Format gehen Pixel verloren)
+- ein **Maßband oder Lineal** flach und gerade auf die Windel legen, waagrecht oder senkrecht im Bild, möglichst über die ganze Bildbreite
 - Bildausschnitt etwa **15 cm breit**, senkrecht von oben, gleichmäßiges Licht ohne harte Schatten
-- beim Hochladen „Maßstab über **Fotobreite**“ wählen, die abgelesene Kante (kurz oder lang) und ihre Länge in mm eintragen
-- die App rechnet daraus die Auflösung in px/mm. Unter der **Mindestauflösung von 15 px/mm** (einstellbar in `config.js`) warnt sie und lädt nur nach ausdrücklichem „trotzdem“ hoch.
-- weitere Möglichkeiten: zwei Marken am Maßband antippen oder (bei ganzer Windel) über die Windelbreite von 445 mm
 
-## 6. Gut zu wissen
+Beim Hochladen ist „Maßband im Bild (automatisch erkennen)“ voreingestellt. Die App sucht die Striche des Maßbands und misst ihren Abstand in Pixeln (über eine Frequenzanalyse, die FFT: sie findet das sich regelmäßig wiederholende Muster der Striche, ähnlich wie ein Stimmgerät die Tonhöhe findet).
+- **Abstand der feinsten Striche** wählen: 1 mm oder 0,5 mm. Neben jeder Wahl steht, wie groß das Foto dann wäre; das hilft beim Entscheiden. Die Wahl wird für das nächste Foto gemerkt.
+- **Kontrollbalken prüfen:** Der grüne Balken ist 5 cm lang (bei kurzen Maßbändern weniger). Hineinzoomen: Die grünen Striche müssen auf den Strichen des Maßbands liegen, und der Balken muss so lang sein wie angegeben. Wenn nicht, den anderen Strichabstand wählen.
+- **Rot schraffiert** ist das Maßband selbst. Dort sucht die App keine Milben.
+- Findet die App kein Maßband: „Maßband im Bild (zwei Marken antippen)“ oder „Fotobreite“ wählen.
 
-- **Kostenloser Supabase-Plan (Stand November 2026):** 500 MB Datenbank, 1 GB Dateispeicher (reicht für einige hundert Fotos à ca. 3 MB), 5 GB Datenverkehr pro Monat (jede Prüfung lädt das Foto einmal). Projekte ohne Aktivität werden nach einer Woche pausiert; im Supabase-Dashboard lässt sich das Projekt mit einem Klick wieder starten.
-- **Export:** Mehr → „Export (JSON)“ speichert alle Angaben, Kandidaten und Prüfergebnisse. Damit lässt sich später ein größeres Erkennungsmodell trainieren.
-- **Rollen:** Geprüfte Bilder kann nur die prüfende Person oder ein Admin ändern. Nur Admins dürfen Prüfungen zurücksetzen und Bilder löschen. Das prüft die Datenbank selbst, nicht nur die App.
-- **Datenschutz:** Es werden nur Kürzel gespeichert, keine Namen oder E-Mail-Adressen. Die Fotos liegen in einem privaten Speicher, den nur Mitglieder lesen können.
+Die App rechnet daraus die Auflösung in px/mm. Unter der **Mindestauflösung von 15 px/mm** (einstellbar in `config.js`) warnt sie und lädt nur nach ausdrücklichem „trotzdem“ hoch.
+
+## 5. Gut zu wissen
+
+- **Datensicherung:** Die Export-Dateien in pCloud sind zugleich die Sicherung. Geht ein Handy verloren, die App neu installieren, dasselbe Kürzel eintragen und alle Dateien aus dem Ordner importieren.
+- **Speicherplatz:** Mehr → „Belegt“ zeigt, wie viel die App auf dem Gerät belegt (pro Foto ca. 3-4 MB).
+- **Rechte:** Jede Person kann auf ihrem Gerät alles: prüfen, zurücksetzen, löschen. Gelöschte Bilder verschwinden beim nächsten Austausch auch beim anderen.
+- **Datenschutz:** Gespeichert werden nur Kürzel, keine Namen oder E-Mail-Adressen. Die Fotos verlassen das Gerät nur über die Export-Datei. Die Ortsdaten (GPS) in den Fotos werden derzeit **nicht** entfernt; das spielt keine Rolle, solange nur ihr beide die Dateien seht.
+- **Supabase:** Die frühere gemeinsame Datenbank wird nicht mehr genutzt. Die App kann sie weiterhin verwenden, wenn in `config.js` Adresse und Schlüssel eingetragen werden (Einrichtung siehe `supabase/setup.sql`).
 
 ## Aufbau (für später)
 
@@ -73,8 +73,9 @@ Danach lernt das Modell aus dem Run und schätzt das nächste Foto mit der neuen
 |---|---|
 | `js/detect.js` | Kandidatensuche (dunkle, kompakte Flecken in Milbengröße) und 15 Merkmale je Fleck |
 | `js/model.js` | Klassifikator (logistische Regression), Abgleich mit den Prüfungen, Kennzahlen |
+| `js/ruler.js` | automatische Maßband-Erkennung (FFT der Strichabstände) |
+| `js/sync.js`, `js/zip.js` | Export und Import mit Zusammenführen, ZIP-Format |
 | `js/review.js` | Prüfablauf: Kacheln, Nachtragen, Abschluss |
 | `js/stats.js` | Statistikseite |
-| `js/store-supabase.js`, `js/store-local.js` | Speicher gemeinsam bzw. nur auf dem Gerät |
-| `seed/` | Startdaten für die 10 vorhandenen Fotos und Startregel v0 |
-| `supabase/setup.sql` | Datenbank und Zugriffsregeln |
+| `js/store-local.js`, `js/store-supabase.js` | Speicher auf dem Gerät bzw. (optional) gemeinsam |
+| `seed/` | Startdaten für die ersten Fotos und Startregel v0 |
