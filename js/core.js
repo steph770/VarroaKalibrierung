@@ -14,7 +14,9 @@ export function storeSettings() {
   const url = (CONFIG.supabaseUrl || saved.url || '').trim().replace(/\/(rest|auth|storage)\/v1\/?$/, '').replace(/\/+$/, '');
   const key = CONFIG.supabaseAnonKey || saved.key || '';
   // Ohne hinterlegte Datenbank läuft die App immer lokal (Austausch über Dateien)
-  const mode = saved.mode === 'supabase' && url && key ? 'supabase' : 'local';
+  // Die gemeinsame Datenbank nur, wenn sie in config.js ausdrücklich eingeschaltet ist.
+  // Ältere Einstellungen im Browser (gespeicherte Adresse, Modus 'supabase') zählen nicht mehr.
+  const mode = CONFIG.useSupabase === true && url && key ? 'supabase' : 'local';
   return { mode, url, key, fromConfig: !!(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) };
 }
 
