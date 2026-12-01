@@ -277,9 +277,27 @@ async function settingsView(el) {
         admin ? h('button', { class: 'btn', onclick: async () => {
           try { const m = await retrain('manuell neu berechnet'); toast(`Modell v${m.nr} berechnet`, 'ok'); } catch (e) { toast(e.message, 'error', 6000); }
         } }, 'Modell jetzt neu berechnen') : null)),
+    state.store.mode === 'local' ? h('div', { class: 'card' },
+      h('h2', {}, 'Neu anfangen'),
+      h('p', { class: 'muted' }, 'Löscht alle Fotos, Prüfungen und Modellversionen dieser App auf diesem Gerät. Andere Geräte, die Export-Dateien in pCloud und andere Web-Apps bleiben unberührt.'),
+      h('button', { class: 'btn danger', onclick: resetLocal }, 'Alle Daten auf diesem Gerät löschen')) : null,
     h('p', { class: 'muted small center' }, 'Varroa-Kalibrierung · Kandidatensuche G1'),
   );
   storageInfo().then(t => { storageEl.textContent = t; });
+}
+
+// Nur die Datenbank dieser App löschen (nicht die Browserdaten der ganzen Website,
+// dort liegen auch andere Apps unter derselben Adresse)
+async function resetLocal() {
+  if (!await confirmDialog('Wirklich alle Fotos, Prüfungen und Modellversionen auf diesem Gerät löschen? Das lässt sich nicht rückgängig machen.', 'Alles löschen', true)) return;
+  try { state.store.db.close(); } catch { /* egal */ }
+  await new Promise((res, rej) => {
+    const r = indexedDB.deleteDatabase('varroa-kalibrierung');
+    r.onsuccess = res; r.onblocked = res; r.onerror = () => rej(r.error);
+  });
+  for (const k of ['vk-last', 'vk-settings']) { try { localStorage.removeItem(k); } catch { /* privat */ } }
+  location.hash = '#/';
+  location.reload();
 }
 
 async function storageInfo() {
