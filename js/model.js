@@ -94,7 +94,9 @@ export function train(samples, opts = {}) {
 
 // --- Abgleich von Kandidaten und geprüften Punkten ---------------------------------
 // Geprüft werden nur sichere Fälle: l = 'm' (sicher Milbe) oder 'k' (sicher keine Milbe).
-// Alles andere gilt als nicht beurteilt und fließt weder ins Training noch in die Quoten ein.
+// Punkte ohne Urteil (offen, z. B. „wahrscheinlich Milbe“) sperren die Flecken in ihrer Nähe:
+// sie fließen weder ins Training noch in die Quoten ein.
+// Ist ein Bild vollständig gezählt (complete), sind alle übrigen Flecken sicher keine Milbe.
 
 function nearest(points, x, y, r) {
   let best = null, bd = r;
@@ -107,21 +109,24 @@ function nearest(points, x, y, r) {
 
 function judged(image) {
   const sc = (image.candidates && image.candidates.scale) || 1;
-  const pts = ((image.annotations && image.annotations.points) || [])
-    .filter(p => (p.l === 'm' || p.l === 'k') && !p.p)
+  const all = ((image.annotations && image.annotations.points) || []).filter(p => !p.p)
     .map(p => ({ x: p.x * sc, y: p.y * sc, l: p.l, c: p.c }));
-  return { sc, mites: pts.filter(p => p.l === 'm'), nonm: pts.filter(p => p.l === 'k'), r: MATCH_MM * image.px_per_mm * sc };
+  const complete = !!(image.annotations && image.annotations.complete);
+  return { sc, complete, mites: all.filter(p => p.l === 'm'), nonm: all.filter(p => p.l === 'k'),
+    open: all.filter(p => p.l !== 'm' && p.l !== 'k'), r: MATCH_MM * image.px_per_mm * sc };
 }
 
 /** Trainingsbeispiele: nur Kandidaten, die als sicher Milbe (1) oder sicher keine Milbe (0) markiert sind. */
 export function samplesForImage(image) {
   const cand = image.candidates;
   if (!cand || !image.annotations || cand.gen !== GEN_VERSION) return [];
-  const { mites, nonm, r } = judged(image);
+  const { mites, nonm, open, r, complete } = judged(image);
   const out = [];
   for (const c of cand.list) {
     if (nearest(mites, c.x, c.y, r)) out.push({ f: c.f, y: 1 });
     else if (nearest(nonm, c.x, c.y, r)) out.push({ f: c.f, y: 0 });
+    else if (nearest(open, c.x, c.y, r)) continue;
+    else if (complete) out.push({ f: c.f, y: 0 });
     // Nicht beurteilte Flecken sind fast immer Gemüll: als schwache Negativ-Beispiele mitnehmen,
     // sonst lernt das Modell nur aus Milben und meldet bald alles als Milbe.
     else out.push({ f: c.f, y: 0, w: WEAK_NEG });
@@ -137,7 +142,7 @@ export function samplesForImage(image) {
  */
 export function evaluateImage(model, image) {
   const cand = image.candidates;
-  const { mites, nonm, r } = judged(image);
+  const { mites, nonm, open, r, complete } = judged(image);
   const preds = cand.list.filter(c => predict(model, c.f) >= model.threshold);
   const pairs = [];
   preds.forEach((c, i) => mites.forEach((m, j) => { const d = Math.hypot(c.x - m.x, c.y - m.y); if (d <= r) pairs.push([d, i, j]); }));
@@ -149,12 +154,13 @@ export function evaluateImage(model, image) {
     if (pm.has(i)) return;
     const k = nearest(nonm, c.x, c.y, r);
     if (k) { fp++; const cause = k.c || 'ohne'; fpCauses[cause] = (fpCauses[cause] || 0) + 1; }
+    else if (nearest(open, c.x, c.y, r)) unjudged++;
+    else if (complete) { fp++; fpCauses.ohne = (fpCauses.ohne || 0) + 1; }
     else unjudged++;
   });
   const tp = pm.size, fn = mites.length - tp;
   let candHit = 0;
   for (const m of mites) if (nearest(cand.list, m.x, m.y, r)) candHit++;
-  const complete = !!(image.annotations && image.annotations.complete);
   return { tp, fp, fn, unjudged, pred: preds.length, sureMites: mites.length, sureNon: nonm.length, fpCauses, complete,
     truth: complete ? mites.length : null, candRecall: mites.length ? candHit / mites.length : null };
 }
