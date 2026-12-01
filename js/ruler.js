@@ -134,7 +134,7 @@ export function detectRuler(img, opts = {}) {
       if (pk && (!best || pk.score > best.score)) best = { orient, c0, score: pk.score, period: pk.period };
     }
   }
-  if (!best || best.score < (opts.minScore ?? 25)) return null;
+  if (!best || best.score < (opts.minScore ?? 150)) return null;
   const { orient } = best, along = orient === 'h' ? w : h, across = orient === 'h' ? h : w;
   let P = best.period;
 
@@ -192,44 +192,45 @@ export function detectRuler(img, opts = {}) {
   const cos = 1 / Math.sqrt(1 + b * b);
 
   // Ausdehnung des Maßbands quer zur Linie (für den Ausschluss aus der Zählung)
-  const ext = rulerExtent(img, orient, a, b, t0, t1, periodAxis);
+  const ext = rulerExtent(g, w, h, orient, a, b, t0, t1, periodAxis);
   // Plausibilität: viele Striche hintereinander, und das Band hebt sich von der Windel ab
   if ((t1 - t0) / periodAxis < 30 || ext.minus + ext.plus < 3 * periodAxis) return null;
 
   return { orient, a, b, t0, t1, period: periodAxis * cos, periodAxis, phase: ph, score: Math.round(best.score), bandPx: bh, extent: ext, width: w, height: h };
 }
 
-// Wie weit reicht das Maßband quer zur Strichlinie? Vergleich mit der Windelfarbe.
-function rulerExtent(img, orient, a, b, t0, t1, P) {
-  const { width: w, height: h, data } = img;
-  // Windelfarbe: Mittel der hellsten 30 % einer Stichprobe
-  const smp = [];
-  for (let i = 0; i < 4000; i++) { const j = 4 * Math.floor(Math.random() * w * h); smp.push([data[j], data[j + 1], data[j + 2]]); }
-  smp.sort((p, q) => (q[0] + q[1] + q[2]) - (p[0] + p[1] + p[2]));
-  const top = smp.slice(0, 1200), bg = [0, 1, 2].map(k => top.reduce((s, p) => s + p[k], 0) / top.length);
-  const R = Math.round(Math.min(25 * P * 2, (orient === 'h' ? h : w) / 3)); // bis ca. 25 mm bei 0,5-mm-Teilung
-  const step = Math.max(1, Math.round(P / 3)), nT = 60;
-  const dist = (d) => {
-    const vals = [];
-    for (let i = 0; i < nT; i++) {
-      const t = Math.round(t0 + (t1 - t0) * (i + 0.5) / nT), c = Math.round(a + b * t + d);
-      const x = orient === 'h' ? t : c, y = orient === 'h' ? c : t;
-      if (x < 0 || y < 0 || x >= w || y >= h) continue;
-      const j = 4 * (y * w + x);
-      vals.push(Math.hypot(data[j] - bg[0], data[j + 1] - bg[1], data[j + 2] - bg[2]));
+// Wie weit reicht das Maßband quer zur Strichlinie? Gesucht werden seine beiden Längskanten:
+// Helligkeitsverlauf quer zur Linie, gemittelt über die ganze Länge (Gemüll mittelt sich weg).
+// Das Band ist dunkler als die Windel: an der einen Kante fällt die Helligkeit, an der anderen steigt sie.
+function rulerExtent(g, w, h, orient, a, b, t0, t1, P) {
+  const across = orient === 'h' ? h : w;
+  const R = Math.round(Math.min(90 * P, across / 3));
+  const n = 2 * R + 1, prof = new Float64Array(n), cnt = new Float64Array(n);
+  const stepT = Math.max(1, Math.round((t1 - t0) / 800));
+  for (let t = Math.round(t0); t < t1; t += stepT) {
+    const c0 = a + b * t;
+    for (let i = 0; i < n; i++) {
+      const c = Math.round(c0 + i - R);
+      if (c < 0 || c >= across) continue;
+      prof[i] += orient === 'h' ? g[c * w + t] : g[t * w + c]; cnt[i]++;
     }
-    if (vals.length < 10) return 0;
-    vals.sort((p, q) => p - q); return vals[vals.length >> 1];
-  };
-  const T = 28, gapMax = Math.round(1.5 * P / step) + 2;
-  const walk = (sgn) => {
-    let last = 0, gap = 0;
-    for (let d = step; d <= R; d += step) {
-      if (dist(sgn * d) > T) { last = d; gap = 0; } else if (++gap > gapMax) break;
+  }
+  for (let i = 0; i < n; i++) prof[i] = cnt[i] ? prof[i] / cnt[i] : NaN;
+  // Ableitung über ±2 Pixel
+  const D = new Float64Array(n);
+  for (let i = 2; i < n - 2; i++) D[i] = Number.isFinite(prof[i + 2]) && Number.isFinite(prof[i - 2]) ? prof[i + 2] - prof[i - 2] : 0;
+  const minW = Math.round(6 * P), maxW = Math.round(90 * P), tol = Math.round(2 * P);
+  let best = null;
+  for (let i = 2; i <= R + tol && i < n - 2; i++) {
+    if (D[i] >= 0) continue;
+    for (let j = Math.max(i + minW, R - tol); j <= Math.min(n - 3, i + maxW); j++) {
+      if (D[j] <= 0) continue;
+      const sc = Math.min(-D[i], D[j]); // beide Kanten sollen deutlich sein
+      if (!best || sc > best.sc) best = { i, j, sc };
     }
-    return last;
-  };
-  return { minus: walk(-1), plus: walk(1) };
+  }
+  if (!best || best.sc < 6) return { minus: 0, plus: 0 }; // keine klaren Kanten: vermutlich kein Maßband
+  return { minus: R - best.i, plus: best.j - R };
 }
 
 // Polygon (4 Punkte, Bildkoordinaten) um das Maßband, zum Ausschluss aus der Kandidatensuche.
