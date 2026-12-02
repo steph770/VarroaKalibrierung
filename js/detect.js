@@ -35,6 +35,7 @@ export const DEFAULT_PARAMS = {
   bgBlockMm: 1.2,  // Blockgröße für die Hintergrundschätzung
   bgWin: 7,        // Fenster (in Blöcken) für das Hintergrund-Perzentil
   bgPct: 0.75,     // Perzentil: Hintergrund = eher helle Werte (Windel)
+  relThr: 0.5,     // Fleckgrenze: Anteil der Spitzendunkelheit (höher = Flecken werden eher getrennt)
 };
 
 // --- Hilfsfunktionen -------------------------------------------------------
@@ -180,7 +181,7 @@ export function detectCandidates(img, ppm, roi, params = {}, onProgress = () => 
       done++;
       if (visited[s]) continue;
       // Fleck = zusammenhängende Pixel über der halben Spitzendunkelheit (mind. tLow)
-      const thr = Math.max(tLow, Math.round(v * 0.5));
+      const thr = Math.max(tLow, Math.round(v * P.relThr));
       let sp = 0, n = 0, overflow = false;
       stack[sp++] = s; visited[s] = 1;
       while (sp > 0) {

@@ -126,20 +126,27 @@ export function detectRuler(img, opts = {}) {
   const { width: w, height: h } = img;
   const g = toGray(img);
   const bh = Math.max(8, Math.round(Math.min(w, h) / 110));
+  // Suche in Teilstücken: ein schräg liegendes oder kurzes Maßband füllt nie die ganze Bildbreite
+  const SEG = 512, STEP = 256;
   let best = null;
   for (const orient of ['h', 'v']) {
-    const across = orient === 'h' ? h : w;
+    const across = orient === 'h' ? h : w, along = orient === 'h' ? w : h;
+    const starts = []; for (let t = 0; t + SEG <= along; t += STEP) starts.push(t);
+    if (!starts.length) starts.push(0);
     for (let c0 = 0; c0 + bh <= across; c0 += bh >> 1) {
-      const pk = spectrumPeak(bandProfile(g, w, h, orient, c0, bh));
-      if (pk && (!best || pk.score > best.score)) best = { orient, c0, score: pk.score, period: pk.period };
+      for (const t of starts) {
+        const pk = spectrumPeak(bandProfile(g, w, h, orient, c0, bh, t, Math.min(along, t + SEG)));
+        if (pk && (!best || pk.score > best.score)) best = { orient, c0, t, score: pk.score, period: pk.period };
+      }
     }
   }
-  if (!best || best.score < (opts.minScore ?? 150)) return null;
+  if (!best || best.score < (opts.minScore ?? 300) || best.period > 40) return null;
   const { orient } = best, along = orient === 'h' ? w : h, across = orient === 'h' ? h : w;
   let P = best.period;
+  const segEnd = t => Math.min(along, t + SEG);
 
   // Feinere Teilung? (z. B. 0,5-mm-Striche zwischen längeren mm-Strichen)
-  const pk = spectrumPeak(bandProfile(g, w, h, orient, best.c0, bh), 4);
+  const pk = spectrumPeak(bandProfile(g, w, h, orient, best.c0, bh, best.t, segEnd(best.t)), 4);
   if (pk) {
     P = pk.period;
     for (let i = 0; i < 2; i++) {
@@ -150,20 +157,29 @@ export function detectRuler(img, opts = {}) {
     }
   }
 
-  // Schräglage: Teilstücke entlang des Bands, jeweils beste Querlage suchen
-  const seg = Math.max(Math.round(40 * P), 256), pts = [];
-  const search = Math.round(Math.max(4 * bh, 0.04 * along));
-  const cMid = best.c0 + bh / 2;
-  for (let t = 0; t + seg <= along; t += seg >> 1) {
+  // Dem Band Stück für Stück folgen (erlaubt bis ca. 12 % Schräglage)
+  const bestAt = (t, cCenter, radius) => {
     let bp = 0, bc = null;
-    for (let c = Math.max(0, Math.round(cMid - search)); c + bh <= Math.min(across, cMid + search); c += Math.max(2, bh >> 2)) {
-      const { power } = powerAt(bandProfile(g, w, h, orient, c, bh, t, t + seg), P);
+    for (let c = Math.max(0, Math.round(cCenter - radius - bh / 2)); c + bh <= Math.min(across, cCenter + radius + bh / 2); c += Math.max(2, bh >> 2)) {
+      const prof = bandProfile(g, w, h, orient, c, bh, t, segEnd(t));
+      // kleine Abweichungen des Strichabstands zulassen (Perspektive, Messfehler im ersten Stück)
+      let power = 0; for (let e = -0.03; e <= 0.0301; e += 0.005) power = Math.max(power, powerAt(prof, P * (1 + e)).power);
       if (power > bp) { bp = power; bc = c + bh / 2; }
     }
-    if (bc !== null) pts.push({ t: t + seg / 2, c: bc, p: bp });
+    return { p: bp, c: bc };
+  };
+  const first = bestAt(best.t, best.c0 + bh / 2, bh);
+  const p0 = first.p, pts = [{ t: best.t + SEG / 2, c: first.c, p: first.p }];
+  for (const dir of [1, -1]) {
+    let c = first.c, miss = 0;
+    for (let t = best.t + dir * STEP; t >= 0 && t + SEG / 2 < along; t += dir * STEP) {
+      const r = bestAt(t, c, STEP * 0.12 + bh);
+      if (r.c === null || r.p < 0.04 * p0) { if (++miss >= 3) break; continue; }
+      miss = 0; c = r.c; pts.push({ t: Math.min(along, t + SEG / 2), c: r.c, p: r.p });
+    }
   }
-  const pmax = Math.max(...pts.map(p => p.p), 0);
-  const good = pts.filter(p => p.p > 0.2 * pmax);
+  const cMid = first.c;
+  const good = pts;
   let a = cMid, b = 0;
   if (good.length >= 2) {
     // gewichtete Ausgleichsgerade, danach Ausreißer verwerfen und nochmals
@@ -178,7 +194,8 @@ export function detectRuler(img, opts = {}) {
     if (ok.length >= 2) [a, b] = fit(ok);
     if (Math.abs(b) > 0.2) { a = cMid; b = 0; }
   }
-  const tr = good.length ? [Math.max(0, Math.min(...good.map(p => p.t)) - seg / 2), Math.min(along, Math.max(...good.map(p => p.t)) + seg / 2)] : [0, along];
+  const seg = SEG;
+  const tr = [Math.max(0, Math.min(...good.map(p => p.t)) - seg / 2), Math.min(along, Math.max(...good.map(p => p.t)) + seg / 2)];
   const t0 = Math.round(tr[0]), t1 = Math.round(tr[1]);
 
   // Genaue Messung entlang der schrägen Linie
